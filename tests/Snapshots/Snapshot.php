@@ -63,6 +63,14 @@ abstract class Snapshot extends \Yoast\PHPUnitPolyfills\TestCases\TestCase
 		$temporaryFile = tempnam(sys_get_temp_dir(), 'Pdf');
 		$this->mpdf->OutputFile($temporaryFile);
 
+		/* VisualCI: keep a copy of each snapshot PDF so CI can send them all for review */
+		if ($visualciOut = getenv('VISUALCI_OUT')) {
+			if (! is_dir($visualciOut)) {
+				mkdir($visualciOut, 0755, true);
+			}
+			copy($temporaryFile, $visualciOut . '/' . $this->getId() . '.pdf');
+		}
+
 		/* Create artifact directory for failed test results */
 		$failedDir = $this->mpdf->tempDir . '/artifacts/' . $this->getName(false) . '/';
 		if (! is_dir($failedDir)) {

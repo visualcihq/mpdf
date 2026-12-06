@@ -1,0 +1,47 @@
+# Runs the snapshot tests and sends the PDFs they make to VisualCI, which
+# renders each page, compares it with the approved version and shows what
+# changed for review.
+name: VisualCI
+
+on:
+  push:
+    branches: [development]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  snapshots:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+          fetch-depth: 0
+      - name: Install ghostscript
+        run: sudo apt-get update && sudo apt-get install -y --no-install-recommends ghostscript
+      - name: Change ImageMagick policy to allow pdf->png conversion.
+        run: sudo sed -i 's/none/read|write/' /etc/ImageMagick-6/policy.xml
+      - uses: shivammathur/setup-php@v2
+        with:
+          coverage: "none"
+          php-version: "8.5"
+          extensions: "mbstring, gd, bcmath, bz2, imagick, intl"
+          tools: composer:v2
+          ini-values: error_reporting=-1
+      - run: composer install --no-interaction --no-progress
+      - name: Snapshot tests
+        env:
+          VISUALCI_OUT: ${{ github.workspace }}/visualci-out
+        # VisualCI judges the PDFs, so a snapshot that differs doesn't stop
+        # them being sent
+        run: composer test -- --group=snapshot || echo "Some snapshots differ from tests/data/snapshots"
+      # The two longest documents (63 of 144 pages) are left out to keep the
+      # demo small
+      - run: rm -f visualci-out/toc-and-index.pdf visualci-out/paging-css.pdf && ls visualci-out
+      - uses: DocSpring/visualci/clients/github-action@v0.2.32
+        with:
+          token: ${{ secrets.VISUALCI_TOKEN }}
+          upload: visualci-out
